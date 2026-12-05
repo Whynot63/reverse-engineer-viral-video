@@ -5,7 +5,7 @@ license: MIT
 compatibility: Needs a shell, Python 3.9+, ffmpeg, network access, and the ability to view image files. yt-dlp and faster-whisper are taken from the environment, or run through uv when uv is installed.
 metadata:
   author: Whynot63
-  version: "0.3.0"
+  version: "0.4.0"
 ---
 
 # Reverse Engineer Viral Video
@@ -100,8 +100,13 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON and prints the
       "time": "0:00–0:02",
       "shot": "close-up",
       "setting": "kitchen",
-      "subjects": [{"x": "center", "facing": "camera", "action": "points at the camera"}],
-      "objects": [{"label": "phone on a tripod", "shape": "box", "x": "right", "y": "middle", "size": "small", "layer": "front"}],
+      "backdrop": "room",
+      "subjects": [{"x": "center", "facing": "camera", "hair": "long", "holds": "cup", "action": "points at the camera"}],
+      "objects": [
+        {"icon": "window", "x": 82, "y": 16, "size": "small"},
+        {"icon": "phone", "label": "phone on a tripod", "x": 84, "y": 60, "size": "small", "layer": "front"},
+        {"label": "counter", "shape": "bar", "y": 92, "layer": "front"}
+      ],
       "overlay": [{"text": "3 MISTAKES", "position": "top"}],
       "camera": "zoom-in",
       "spoken": "You are doing this wrong.",
@@ -111,24 +116,41 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON and prints the
 }
 ```
 
-Only `panels` and each panel's `shot` are required. Use exactly these values:
+Only `panels` and each panel's `shot` are required, but a panel with no `subjects` and no `objects` is an empty picture. Use exactly these field names and values; anything else is ignored and reported in `warnings`:
 
 | Field | Values |
 | --- | --- |
 | `aspect` | the `aspect` from `scenes.json` |
 | `shot` | `close-up`, `medium`, `wide`: how large people appear |
-| `subjects[]` | people. `x`: `left`, `center`, `right`. `facing`: `camera`, `away`, `left`, `right`. Optional `label` (who it is) and `action` (what they do) |
-| `objects[]` | things that matter in the shot. `label`, `shape`: `box`, `round`, or `bar` for a table, counter or floor. `x`: `left`, `center`, `right`. `y`: `top`, `middle`, `bottom`. `size`: `small`, `medium`, `large`. `layer`: `behind` or `front` of the people |
+| `backdrop` | the place, drawn as thin lines behind everything: `room` (wall and floor), `street` (buildings and road), `nature` (hills and sun), `car` (windscreen and dashboard, seen from a seat), `tabletop` (a surface seen from above) |
+| `subjects[]` | people. `x`: `left`, `center`, `right`, or a number 0–100 across the frame. `facing`: `camera`, `away`, `left`, `right`. `hair`: `short`, `long`. `pose`: `standing`, `sitting` (drawn in `wide` shots). `holds`: an icon name, or your own drawing as in `draw`, shown in the person's hand. Optional `label` (who it is) and `action` (what they do) |
+| `objects[]` | things in the shot. `icon`: a name from the list below, or `draw`: your own drawing of the thing (see below). `label`: a few words under the picture. `x` and `y`: `left`, `center`, `right` and `top`, `middle`, `bottom`, or numbers 0–100 from the top left corner. `size`: `small`, `medium`, `large`. `layer`: `behind` or `front` of the people. With neither `icon` nor `draw`, `shape` (`box`, `round`, or `bar` for a table, counter or floor) is drawn with the `label` inside |
 | `overlay[]` | on-screen text. `text`, `position`: `top`, `center`, `bottom` |
 | `camera` | `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `tilt-up`, `tilt-down`, `handheld`, `follow` |
 | `setting`, `time`, `spoken`, `note` | free text shown under the panel |
 
+Icons: `bag`, `bed`, `book`, `bottle`, `box`, `building`, `camera`, `car`, `chair`, `clock`, `clothes`, `cosmetics`, `cup`, `document`, `door`, `glass`, `keyboard`, `lamp`, `laptop`, `microphone`, `mirror`, `money`, `pet`, `phone`, `plant`, `plate`, `screen`, `sofa`, `sun`, `table`, `tablet`, `tree`, `wheel`, `window`.
+
+Your own drawing, `draw`, is a list of SVG path strings on a 100 × 100 grid, with 0,0 at the top left. The script scales it to `size` and draws it with the same lines as the icons, so give only the geometry:
+
+```json
+{"draw": ["M10 62 Q8 30 34 28 Q52 10 70 30 Q94 34 90 62 Z", "M34 28 Q40 46 30 62", "M70 30 Q62 46 70 62"], "label": "croissant", "x": 70, "y": 78, "size": "medium"}
+```
+
+- Draw the outline someone would recognise the thing by, with 2 to 8 paths that fill most of the grid. Leave out small details.
+- A closed path, ending in `Z`, is filled white; an open one is a line. To choose, write `{"d": "M...", "fill": "grey"}` with `none`, `white`, `grey` or `ink`.
+- Only path data is accepted: no other SVG elements, colours or styles.
+
 How to fill it:
 
 - One panel per row of the script, in the same order, with the same time and spoken words.
-- Place people and objects where they are in the frame. A panel is a diagram of the shot, so include only the few things someone would need in order to restage it: at most three or four objects.
-- A shot with no person, such as a product close-up or a screen recording, has no `subjects`: describe it with one `large` object.
+- Every panel must show the most important things visible in its frames: the people, what they hold or use, and the two to five objects that tell a viewer what the shot is and where it happens. Look at the frames again while you write each panel. Someone who sees only the picture should recognise the shot.
+- Place people and objects where they are in the frame. Use numbers for `x` and `y` when several things share the frame, so they do not land on top of each other.
+- Use an icon when one shows the thing itself. When none does, draw the thing yourself with `draw`; do not settle for a loosely related icon or a labelled box. Add a `label` when the picture alone may not be recognised.
+- Set `backdrop` whenever the place is recognisable.
+- A shot with no person, such as a product close-up, a flat lay or a screen recording, has no `subjects`: draw the main thing `large` and add what surrounds it.
+- Put `overlay` text where it sits in the video. Text in the `center` covers the middle of the picture, so keep objects clear of it.
 - Keep labels short, two or three words, in the language the user is using. Keep `overlay` text exactly as it appears on screen.
-- If the result has `warnings`, a value was not recognised and a default was drawn instead. Fix the value and render again.
+- If the result has `warnings`, something was not recognised or a panel came out empty. Fix every warning and render again until there are none.
 
 Do not re-upload or redistribute a downloaded video or its frames.

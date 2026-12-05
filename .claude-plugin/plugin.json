@@ -1,6 +1,6 @@
 {
   "name": "reverse-engineer-viral-video",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Reverse engineer any viral video: send a YouTube Shorts, Instagram Reels or TikTok link and get a scene-by-scene script and a storyboard",
   "author": {
     "name": "Whynot63",

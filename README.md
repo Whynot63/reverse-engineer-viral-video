@@ -204,7 +204,7 @@ This step is the agent's own work, guided by [SKILL.md](skills/reverse-engineer-
 
 ## 5. Draw the storyboard
 
-The agent describes each scene in a short JSON file: shot size, where people stand and which way they face, the objects that matter, on-screen text and camera movement. A script then draws every panel from the same small set of shapes, so storyboards look the same whichever model wrote the description.
+The agent describes each scene in a short JSON file: shot size, the place, where people stand, which way they face and what they hold, the objects that matter, on-screen text and camera movement. A script then draws every panel from the same set of figures, icons and backdrops, so storyboards look the same whichever model wrote the description.
 
 ```bash
 python3 skills/reverse-engineer-viral-video/scripts/render_storyboard.py ./work/storyboard.json
@@ -221,7 +221,9 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON. The picture a
       "time": "0:00–0:02",
       "shot": "close-up",
       "setting": "kitchen",
-      "subjects": [{"x": "center", "facing": "camera", "action": "points at the camera"}],
+      "backdrop": "room",
+      "subjects": [{"x": "center", "facing": "camera", "hair": "long", "action": "points at the camera"}],
+      "objects": [{"icon": "window", "x": 82, "y": 16, "size": "small"}],
       "overlay": [{"text": "3 MISTAKES", "position": "top"}],
       "camera": "zoom-in",
       "spoken": "You are doing this wrong."
@@ -234,15 +236,23 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON. The picture a
 | --- | --- |
 | `aspect` | width:height of the frame, from `scenes.json`; default `9:16` |
 | `shot` | `close-up`, `medium`, `wide` |
-| `subjects[]` | people: `x` (`left`, `center`, `right`), `facing` (`camera`, `away`, `left`, `right`), optional `label` and `action` |
-| `objects[]` | labelled things: `shape` (`box`, `round`, `bar`), `x`, `y` (`top`, `middle`, `bottom`), `size` (`small`, `medium`, `large`), `layer` (`behind`, `front`) |
+| `backdrop` | `room`, `street`, `nature`, `car`, `tabletop` |
+| `subjects[]` | people: `x` (`left`, `center`, `right`, or 0–100), `facing` (`camera`, `away`, `left`, `right`), `hair` (`short`, `long`), `pose` (`standing`, `sitting`), `holds` (an icon or a drawing), optional `label` and `action` |
+| `objects[]` | things: `icon` or `draw`, `label`, `x` and `y` (`left`/`center`/`right`, `top`/`middle`/`bottom`, or 0–100), `size` (`small`, `medium`, `large`), `layer` (`behind`, `front`). With neither, `shape` (`box`, `round`, `bar`) is drawn with the label inside |
 | `overlay[]` | on-screen text: `text`, `position` (`top`, `center`, `bottom`) |
 | `camera` | `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `tilt-up`, `tilt-down`, `handheld`, `follow` |
 | `setting`, `time`, `spoken`, `note` | free text shown under the panel |
 
+Icons: `bag`, `bed`, `book`, `bottle`, `box`, `building`, `camera`, `car`, `chair`, `clock`, `clothes`, `cosmetics`, `cup`, `document`, `door`, `glass`, `keyboard`, `lamp`, `laptop`, `microphone`, `mirror`, `money`, `pet`, `phone`, `plant`, `plate`, `screen`, `sofa`, `sun`, `table`, `tablet`, `tree`, `wheel`, `window`.
+
+When no icon fits, the agent draws the thing itself: `draw` is a list of SVG path strings on a 100 × 100 grid, such as `["M20 80 L50 20 L80 80 Z"]`. The script scales it and draws it with the same lines as the icons. Only path data is accepted.
+
+Unknown fields, unknown values and panels with nothing drawn are reported in `warnings`.
+
 | Option | Default | Meaning |
 | --- | --- | --- |
 | `--out DIR` | next to the JSON | Where to put the two files |
+| `--list-icons` | | Print the icon and backdrop names |
 | `--columns N` | `4` for vertical video, `3` otherwise | Panels per row |
 
 ## Requirements
