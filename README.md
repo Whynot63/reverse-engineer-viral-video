@@ -16,8 +16,6 @@ Works with any agent that supports Agent Skills. It is plain instructions and on
 
 </div>
 
-> Status: early. The download script has not yet been run against the live platforms.
-
 ## Install
 
 Pick one.
