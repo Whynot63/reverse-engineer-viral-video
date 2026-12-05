@@ -22,6 +22,8 @@ Use one work directory for all steps, for example `./rvv-work/<video id>`.
 python3 scripts/fetch_video.py "<link or path>" --out <work dir>
 ```
 
+The download can take a minute or more. Wait for the script to finish and read its JSON before doing anything else; if your shell call times out, check on the same run again instead of starting over. Do not open the link in a browser or describe the video from its web page: every later step works on the downloaded file.
+
 On success it gives:
 
 - `video`: absolute path to the `.mp4`.
