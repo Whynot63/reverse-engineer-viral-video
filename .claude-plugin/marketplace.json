@@ -1,0 +1,12 @@
+{
+  "name": "whynot63",
+  "description": "Agent skills for content creators",
+  "owner": { "name": "Whynot63" },
+  "plugins": [
+    {
+      "name": "reverse-engineer-viral-video",
+      "source": "./",
+      "description": "Download a YouTube Shorts, Instagram Reels or TikTok video with its metadata and captions, so an agent can study it"
+    }
+  ]
+}

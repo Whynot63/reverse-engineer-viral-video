@@ -1,0 +1,20 @@
+{
+  "name": "reverse-engineer-viral-video",
+  "version": "0.1.0",
+  "description": "Download a YouTube Shorts, Instagram Reels or TikTok video with its metadata and captions, so an agent can study it",
+  "author": {
+    "name": "Whynot63",
+    "url": "https://github.com/Whynot63"
+  },
+  "homepage": "https://github.com/Whynot63/reverse-engineer-viral-video",
+  "repository": "https://github.com/Whynot63/reverse-engineer-viral-video",
+  "license": "MIT",
+  "keywords": [
+    "skills",
+    "video",
+    "tiktok",
+    "instagram-reels",
+    "youtube-shorts",
+    "content-creation"
+  ]
+}

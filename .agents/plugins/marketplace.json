@@ -1,0 +1,16 @@
+{
+  "name": "whynot63",
+  "interface": { "displayName": "Whynot63 Skills" },
+  "plugins": [
+    {
+      "name": "reverse-engineer-viral-video",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/Whynot63/reverse-engineer-viral-video.git",
+        "ref": "main"
+      },
+      "policy": { "installation": "AVAILABLE", "authentication": "ON_INSTALL" },
+      "category": "Productivity"
+    }
+  ]
+}

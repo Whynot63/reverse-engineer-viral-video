@@ -1,9 +1,16 @@
 ---
 name: reverse-engineer-viral-video
 description: Download a short-form video from a link so it can be studied. Use when the user sends a YouTube Shorts, Instagram Reels, or TikTok link (or a local video file) and wants the video file, its metadata (caption, views, likes, sound), or its captions.
+license: MIT
+compatibility: Needs a shell, Python 3.9+, ffmpeg, and network access. yt-dlp is taken from PATH, or run through uv when uv is installed.
+metadata:
+  author: Whynot63
+  version: "0.1.0"
 ---
 
 # Reverse Engineer Viral Video
+
+Paths below are relative to this skill's directory.
 
 ## Download the video
 
