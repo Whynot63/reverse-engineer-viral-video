@@ -10,11 +10,13 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/Whynot63/reverse-engineer-viral-video?style=flat)](https://github.com/Whynot63/reverse-engineer-viral-video/stargazers)
 
-**An [Agent Skill](https://agentskills.io) that downloads a YouTube Shorts, Instagram Reels or TikTok video with its metadata and captions.**
+**Reverse engineer any viral video. Send a YouTube Shorts, Instagram Reels or TikTok link and get a scene-by-scene script and a storyboard: what is shown, said and written on screen.**
 
-Works with any agent that supports Agent Skills. It is plain instructions and one Python script, with no model-specific parts.
+An [Agent Skill](https://agentskills.io) that works with any agent supporting the format. It is plain instructions and four Python scripts, with no model-specific parts.
 
 </div>
+
+![A storyboard of four panels: a close-up with a title, a medium shot with a phone on a tripod, a wide shot of two people, and a phone screen](assets/storyboard-example.svg)
 
 ## Install
 
@@ -64,14 +66,27 @@ Claude Code reads `~/.claude/skills/` instead of `~/.agents/skills/`.
 Send a link and ask in your own words; the agent picks the skill up by itself:
 
 ```
-Download this reel and show me its caption and view count: https://www.instagram.com/reel/...
+Reverse engineer this reel into a script: https://www.instagram.com/reel/...
 ```
 
 Or call it by name: `/reverse-engineer-viral-video <link>` in Claude Code, `$reverse-engineer-viral-video <link>` in Codex.
 
 ## What it does
 
-Downloads one video and returns the file, the platform metadata and the captions.
+1. **Downloads** the video with its metadata and captions.
+2. **Splits it into scenes** and saves still frames from each one.
+3. **Gets the words** with timestamps, from captions or by transcribing the audio locally.
+4. **Writes the script**: the agent looks at the frames, reads the transcript and fills one row per scene.
+5. **Draws the storyboard**: one simple picture per scene, like the one above.
+
+| # | Time | Visual | Spoken | On-screen text |
+| --- | --- | --- | --- | --- |
+| 1 | 0:00–0:02 | Close-up, woman looks into the camera, kitchen behind her | "You are doing this wrong." | "3 MISTAKES" in large white type, centre |
+| 2 | 0:02–0:07 | Medium shot, she holds up a phone on a tripod | "Here are three mistakes everyone makes when they film short videos." | — |
+
+Steps 1 to 3 and the drawing in step 5 are scripts the agent runs for you. You can also run them yourself; each prints one JSON object, and on failure exits with status 1 and prints `{"ok": false, "error": "<kind>", "message": "...", "hint": "..."}`.
+
+## 1. Download
 
 | Source | Works without login | Notes |
 | --- | --- | --- |
@@ -80,15 +95,11 @@ Downloads one video and returns the file, the platform metadata and the captions
 | Instagram Reels | Sometimes | Instagram often demands a login; see below |
 | Local video file | Always | `.mp4`, `.mov`, `.m4v`, `.webm`, `.mkv`; no platform metadata |
 
-### The script
-
-The agent runs it for you, and you can run it yourself:
-
 ```bash
 python3 skills/reverse-engineer-viral-video/scripts/fetch_video.py "<link or path to a video file>" --out ./work
 ```
 
-It prints one JSON object. On success:
+On success:
 
 ```json
 {
@@ -102,8 +113,6 @@ It prints one JSON object. On success:
   "warnings": []
 }
 ```
-
-On failure it exits with status 1 and prints `{"ok": false, "error": "<kind>", "message": "...", "hint": "..."}`.
 
 | Option | Default | Meaning |
 | --- | --- | --- |
@@ -131,9 +140,118 @@ The script fails with `login_required`. There are two ways forward:
 
 The script never reads browser cookies unless that option is passed, and the skill tells the agent to ask you first.
 
+## 2. Split into scenes
+
+```bash
+python3 skills/reverse-engineer-viral-video/scripts/split_scenes.py "<video>" --out ./work
+```
+
+Finds the cuts with ffmpeg's scene-change detector and saves JPEG frames to `./work/frames/`. Every scene gets its first frame, long scenes get one more every 2 seconds, and the first 3 seconds are sampled every half second, because that is where the hook is. A video with no cuts is treated as one scene and sampled the same way.
+
+```json
+{
+  "ok": true,
+  "duration": 14.5,
+  "detection": "cuts",
+  "scene_count": 4,
+  "frame_count": 12,
+  "scenes": [
+    {"index": 1, "start": 0.0, "end": 2.0, "duration": 2.0,
+     "frames": [{"time": 0.1, "path": "/abs/path/frames/s01_0000.10.jpg"}]}
+  ]
+}
+```
+
+The same JSON is written to `./work/scenes.json`.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--out DIR` | a new temp directory | Where to put `scenes.json` and `frames/` |
+| `--threshold N` | `0.3` | Cut sensitivity from 0 to 1; lower finds more cuts |
+| `--interval SEC` | `2.0` | Gap between extra frames inside a scene |
+| `--max-frames N` | `40` | Upper limit on saved frames; sampling is thinned to fit |
+| `--width PX` | `768` | Maximum frame width |
+
+## 3. Get the words
+
+```bash
+python3 skills/reverse-engineer-viral-video/scripts/transcribe.py "<video>" --scenes ./work/scenes.json --out ./work
+```
+
+With `--subtitles <file.vtt>` it reads a caption file, such as the one the download step returns for YouTube. Without it, the audio is transcribed on your machine with [faster-whisper](https://github.com/SYSTRAN/faster-whisper); nothing is sent to a server. The speech model is downloaded on first use.
+
+```json
+{
+  "ok": true,
+  "source": "whisper",
+  "language": "en",
+  "segments": [
+    {"start": 0.0, "end": 1.36, "text": "You are doing this wrong.", "scene": 1}
+  ],
+  "text": "You are doing this wrong. ..."
+}
+```
+
+The same JSON is written to `./work/transcript.json`. `scene` is the scene each segment falls in.
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--subtitles FILE` | none | Use this `.vtt` or `.srt` file instead of transcribing |
+| `--scenes FILE` | none | `scenes.json` from the previous step, to tag segments with scenes |
+| `--out DIR` | a new temp directory | Where to put `transcript.json` |
+| `--language CODE` | detect | Spoken language, such as `en` or `ru` |
+| `--model NAME` | `small` | Whisper model: `tiny`, `base`, `small`, `medium`, `large-v3` |
+
+## 4. Write the script
+
+This step is the agent's own work, guided by [SKILL.md](skills/reverse-engineer-viral-video/SKILL.md): it views every frame, matches the transcript to the scenes and writes the table shown above, with a header of the video's title, author and numbers.
+
+## 5. Draw the storyboard
+
+The agent describes each scene in a short JSON file: shot size, where people stand and which way they face, the objects that matter, on-screen text and camera movement. A script then draws every panel from the same small set of shapes, so storyboards look the same whichever model wrote the description.
+
+```bash
+python3 skills/reverse-engineer-viral-video/scripts/render_storyboard.py ./work/storyboard.json
+```
+
+It writes `storyboard.svg` and `storyboard.html` next to the JSON. The picture at the top of this page was drawn from [assets/storyboard-example.json](assets/storyboard-example.json).
+
+```json
+{
+  "title": "3 mistakes in short videos",
+  "aspect": "9:16",
+  "panels": [
+    {
+      "time": "0:00–0:02",
+      "shot": "close-up",
+      "setting": "kitchen",
+      "subjects": [{"x": "center", "facing": "camera", "action": "points at the camera"}],
+      "overlay": [{"text": "3 MISTAKES", "position": "top"}],
+      "camera": "zoom-in",
+      "spoken": "You are doing this wrong."
+    }
+  ]
+}
+```
+
+| Field | Values |
+| --- | --- |
+| `aspect` | width:height of the frame, from `scenes.json`; default `9:16` |
+| `shot` | `close-up`, `medium`, `wide` |
+| `subjects[]` | people: `x` (`left`, `center`, `right`), `facing` (`camera`, `away`, `left`, `right`), optional `label` and `action` |
+| `objects[]` | labelled things: `shape` (`box`, `round`, `bar`), `x`, `y` (`top`, `middle`, `bottom`), `size` (`small`, `medium`, `large`), `layer` (`behind`, `front`) |
+| `overlay[]` | on-screen text: `text`, `position` (`top`, `center`, `bottom`) |
+| `camera` | `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `tilt-up`, `tilt-down`, `handheld`, `follow` |
+| `setting`, `time`, `spoken`, `note` | free text shown under the panel |
+
+| Option | Default | Meaning |
+| --- | --- | --- |
+| `--out DIR` | next to the JSON | Where to put the two files |
+| `--columns N` | `4` for vertical video, `3` otherwise | Panels per row |
+
 ## Requirements
 
-- An agent that can run shell commands.
+- An agent that can run shell commands and view image files.
 - Python 3.9 or newer.
 - [ffmpeg](https://ffmpeg.org/download.html) on `PATH`.
 - [yt-dlp](https://github.com/yt-dlp/yt-dlp) with the `curl-cffi` extra:
@@ -144,6 +262,7 @@ The script never reads browser cookies unless that option is passed, and the ski
 
   If yt-dlp is not installed but [uv](https://docs.astral.sh/uv/) is, the script runs yt-dlp through uv on its own.
 - [Deno](https://deno.com), which yt-dlp needs for YouTube.
+- [faster-whisper](https://github.com/SYSTRAN/faster-whisper), only for videos without captions. If it is not installed but uv is, the script runs it through uv on its own.
 
 Keep yt-dlp up to date: platforms change their defences every few weeks, and an old version is the first cause of failures.
 
@@ -153,6 +272,7 @@ Keep yt-dlp up to date: platforms change their defences every few weeks, and an 
 .
 ├── README.md
 ├── LICENSE
+├── assets/                      example storyboard for this page
 ├── .claude-plugin/              Claude Code plugin and marketplace manifests
 ├── .codex-plugin/               Codex plugin manifest
 ├── .agents/plugins/             Codex marketplace manifest
@@ -161,7 +281,10 @@ Keep yt-dlp up to date: platforms change their defences every few weeks, and an 
         ├── SKILL.md             the skill, in the Agent Skills format
         ├── agents/openai.yaml   display name and default prompt for Codex
         └── scripts/
-            └── fetch_video.py
+            ├── fetch_video.py
+            ├── split_scenes.py
+            ├── transcribe.py
+            └── render_storyboard.py
 ```
 
 ## Note

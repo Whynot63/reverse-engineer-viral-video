@@ -1,7 +1,7 @@
 {
   "name": "reverse-engineer-viral-video",
-  "version": "0.1.0",
-  "description": "Download a YouTube Shorts, Instagram Reels or TikTok video with its metadata and captions, so an agent can study it",
+  "version": "0.3.0",
+  "description": "Reverse engineer any viral video: send a YouTube Shorts, Instagram Reels or TikTok link and get a scene-by-scene script and a storyboard",
   "author": {
     "name": "Whynot63",
     "url": "https://github.com/Whynot63"

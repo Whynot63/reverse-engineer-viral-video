@@ -1,4 +1,4 @@
 interface:
   display_name: "Reverse Engineer Viral Video"
-  short_description: "Download a Short, Reel or TikTok with its metadata and captions"
-  default_prompt: "Use $reverse-engineer-viral-video to download this video and show me its metadata."
+  short_description: "Turn a Short, Reel or TikTok into a script and a storyboard"
+  default_prompt: "Use $reverse-engineer-viral-video to turn this video into a scene-by-scene script and a storyboard."
