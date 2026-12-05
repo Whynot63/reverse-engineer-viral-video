@@ -31,8 +31,7 @@ On success it gives:
 
 Errors that need a decision from the user:
 
-- `login_required`: offer the two options. Saving the video from the app and passing the file always works. Re-running with `--cookies-from-browser <browser>` reads the user's browser login session, so do it only after the user explicitly agrees, and suggest a spare account for Instagram.
-- `private`, `geo_blocked`, `not_found`: ask the user for the video file.
+- `login_required`, `private`, `geo_blocked`, `not_found`: ask the user to save the video from the app and pass the file.
 - `too_long`: the default limit is 300 seconds. Raise `--max-duration` only if the user confirms the long video is intended.
 - `download_failed`: suggest updating yt-dlp, then ask for the video file.
 

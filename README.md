@@ -118,7 +118,6 @@ On success:
 | --- | --- | --- |
 | `--out DIR` | a new temp directory | Where to put the files |
 | `--max-duration SEC` | `300` | Refuse longer videos |
-| `--cookies-from-browser BROWSER` | off | Use the login session from `chrome`, `safari`, `firefox`, ... |
 
 | `error` | Meaning |
 | --- | --- |
@@ -133,12 +132,9 @@ On success:
 
 ### When a platform asks for a login
 
-The script fails with `login_required`. There are two ways forward:
+The script fails with `login_required`. Save the video from the app (Share, then Save video) and pass the file path. This always works.
 
-- Save the video from the app (Share, then Save video) and pass the file path. This always works.
-- Re-run with `--cookies-from-browser chrome`. This reads the login session from your browser, and Instagram can flag accounts used for automated requests, so use a spare account.
-
-The script never reads browser cookies unless that option is passed, and the skill tells the agent to ask you first.
+The script never reads browser cookies or any other login data.
 
 ## 2. Split into scenes
 

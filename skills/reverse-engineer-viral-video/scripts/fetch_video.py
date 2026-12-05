@@ -12,11 +12,10 @@ On failure it prints {"ok": false, "error": "<kind>", "message": "...",
 unsupported_url, login_required, private, geo_blocked, too_long, not_found,
 download_failed.
 
-Browser cookies are never read unless --cookies-from-browser is passed.
+The script never reads browser cookies or any other login data.
 
 Usage:
     fetch_video.py <url-or-file> [--out DIR] [--max-duration SEC]
-                   [--cookies-from-browser BROWSER]
 
 Works on Python 3.9+. Links need ffmpeg on PATH and yt-dlp, which is taken
 from PATH, from the current Python, or run through uv if uv is installed.
@@ -110,10 +109,7 @@ def classify_error(stderr):
             ("login required", "rate-limit reached", "login page", "sign in to confirm",
              "requested content is not available", "use --cookies"),
             "login_required",
-            "The platform asked for a login. Either re-run with "
-            "--cookies-from-browser <chrome|safari|firefox> (ask the user first: "
-            "this reads their browser session; a spare account is safer), or: "
-            + MANUAL_HINT,
+            "The platform asked for a login. " + MANUAL_HINT,
         ),
         (("private video", "this video is private", "private account"), "private",
          "The video is private. " + MANUAL_HINT),
@@ -224,7 +220,7 @@ def fetch_local(path, out_dir):
     })
 
 
-def fetch_url(url, out_dir, max_duration, cookies_browser):
+def fetch_url(url, out_dir, max_duration):
     platform = detect_platform(url)
     if platform is None:
         fail("unsupported_url", "Unrecognised link: %s" % url,
@@ -238,8 +234,6 @@ def fetch_url(url, out_dir, max_duration, cookies_browser):
              INSTALL_HINT, missing=missing)
 
     base = ytdlp + ["--no-playlist", "--no-progress", "--no-update"]
-    if cookies_browser:
-        base += ["--cookies-from-browser", cookies_browser]
 
     download = base + [
         "-S", "res:720,vcodec:h264",          # prefer 720p H.264: small and plays everywhere
@@ -264,9 +258,6 @@ def fetch_url(url, out_dir, max_duration, cookies_browser):
                   if ln.strip() and os.path.isfile(ln.strip())), None)
     if video is None:
         kind, hint = classify_error(err)
-        if cookies_browser and kind == "login_required":
-            hint = ("Still blocked with cookies: the browser session may be logged "
-                    "out or expired. " + MANUAL_HINT)
         fail(kind, "Could not download from %s." % platform, hint,
              platform=platform, details=last_error_lines(err), warnings=warnings)
 
@@ -310,9 +301,6 @@ def main():
     parser.add_argument("--out", help="Directory for downloaded files (default: a new temp dir)")
     parser.add_argument("--max-duration", type=int, default=300,
                         help="Refuse videos longer than this many seconds (default: 300)")
-    parser.add_argument("--cookies-from-browser", metavar="BROWSER",
-                        help="Read login cookies from this browser (chrome, safari, firefox, ...). "
-                             "Only with the user's explicit consent.")
     args = parser.parse_args()
 
     out_dir = os.path.abspath(os.path.expanduser(args.out)) if args.out else tempfile.mkdtemp(prefix="rvv-")
@@ -322,9 +310,9 @@ def main():
     if os.path.isfile(os.path.expanduser(source)):
         fetch_local(source, out_dir)
     elif re.match(r"^https?://", source, re.I):
-        fetch_url(source, out_dir, args.max_duration, args.cookies_from_browser)
+        fetch_url(source, out_dir, args.max_duration)
     elif detect_platform("https://" + source):
-        fetch_url("https://" + source, out_dir, args.max_duration, args.cookies_from_browser)
+        fetch_url("https://" + source, out_dir, args.max_duration)
     else:
         fail("unsupported_url", "Neither a link nor an existing file: %s" % source,
              "Pass a YouTube Shorts, Instagram Reels or TikTok link, or a path to a video file.")
