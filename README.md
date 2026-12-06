@@ -77,14 +77,14 @@ Or call it by name: `/reverse-engineer-viral-video <link>` in Claude Code, `$rev
 2. **Splits it into scenes** and saves still frames from each one.
 3. **Gets the words** with timestamps, from captions or by transcribing the audio locally.
 4. **Writes the script**: the agent looks at the frames, reads the transcript and fills one row per scene.
-5. **Draws the storyboard**: one simple picture per scene, like the one above.
+5. **Builds the storyboard**: one panel per scene with its frame, shot size, on-screen text and spoken words.
 
 | # | Time | Visual | Spoken | On-screen text |
 | --- | --- | --- | --- | --- |
 | 1 | 0:00–0:02 | Close-up, woman looks into the camera, kitchen behind her | "You are doing this wrong." | "3 MISTAKES" in large white type, centre |
 | 2 | 0:02–0:07 | Medium shot, she holds up a phone on a tripod | "Here are three mistakes everyone makes when they film short videos." | — |
 
-Steps 1 to 3 and the drawing in step 5 are scripts the agent runs for you. You can also run them yourself; each prints one JSON object, and on failure exits with status 1 and prints `{"ok": false, "error": "<kind>", "message": "...", "hint": "..."}`.
+Steps 1 to 3 and the rendering in step 5 are scripts the agent runs for you. You can also run them yourself; each prints one JSON object, and on failure exits with status 1 and prints `{"ok": false, "error": "<kind>", "message": "...", "hint": "..."}`.
 
 ## 1. Download
 
@@ -202,9 +202,11 @@ The same JSON is written to `./work/transcript.json`. `scene` is the scene each 
 
 This step is the agent's own work, guided by [SKILL.md](skills/reverse-engineer-viral-video/SKILL.md): it views every frame, matches the transcript to the scenes and writes the table shown above, with a header of the video's title, author and numbers.
 
-## 5. Draw the storyboard
+## 5. Build the storyboard
 
-The agent describes each scene in a short JSON file: shot size, the place, where people stand, which way they face and what they hold, the objects that matter, on-screen text and camera movement. A script then draws every panel from the same set of figures, icons and backdrops, so storyboards look the same whichever model wrote the description.
+The agent describes each scene in a short JSON file: the frame that shows it best, shot size, on-screen text and camera movement. A script lays the panels out with the real frame as the reference picture of each scene.
+
+A panel without a frame is drawn as a diagram instead, from the same set of figures, icons and backdrops: the place, where people stand, which way they face and what they hold, and the objects that matter. The picture at the top of this page is drawn that way.
 
 ```bash
 python3 skills/reverse-engineer-viral-video/scripts/render_storyboard.py ./work/storyboard.json
@@ -235,6 +237,7 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON. The picture a
 | Field | Values |
 | --- | --- |
 | `aspect` | width:height of the frame, from `scenes.json`; default `9:16` |
+| `frame` | path to a frame image, absolute or relative to the JSON; it becomes the picture, and `backdrop`, `subjects` and `objects` are not drawn |
 | `shot` | `close-up`, `medium`, `wide` |
 | `backdrop` | `room`, `street`, `nature`, `car`, `tabletop` |
 | `subjects[]` | people: `x` (`left`, `center`, `right`, or 0–100), `facing` (`camera`, `away`, `left`, `right`), `hair` (`short`, `long`), `pose` (`standing`, `sitting`), `holds` (an icon or a drawing), optional `label` and `action` |

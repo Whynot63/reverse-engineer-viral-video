@@ -1,16 +1,16 @@
 ---
 name: reverse-engineer-viral-video
-description: Reverse engineer a short-form video into a scene-by-scene script and a storyboard of simple pictures. Use when the user sends a YouTube Shorts, Instagram Reels, or TikTok link (or a local video file) and wants its script, a scene or shot breakdown, a storyboard, a transcript, what is said or shown at each moment, or just the video file with its metadata and captions.
+description: Reverse engineer a short-form video into a scene-by-scene script and a storyboard with a reference frame for every scene. Use when the user sends a YouTube Shorts, Instagram Reels, or TikTok link (or a local video file) and wants its script, a scene or shot breakdown, a storyboard, a transcript, what is said or shown at each moment, or just the video file with its metadata and captions.
 license: MIT
 compatibility: Needs a shell, Python 3.9+, ffmpeg, network access, and the ability to view image files. yt-dlp and faster-whisper are taken from the environment, or run through uv when uv is installed.
 metadata:
   author: Whynot63
-  version: "0.4.0"
+  version: "0.5.0"
 ---
 
 # Reverse Engineer Viral Video
 
-Turn a short-form video into a script, with what is shown, said and written on screen in every scene, and a storyboard that draws each scene as a simple picture.
+Turn a short-form video into a script, with what is shown, said and written on screen in every scene, and a storyboard that shows each scene with a frame from the video.
 
 Paths below are relative to this skill's directory. Every script prints one JSON object; read it instead of guessing from the exit code. On failure the JSON has `"ok": false` with `error`, `message` and `hint`: tell the user what happened in plain words and follow the hint. Do not install software without asking.
 
@@ -81,7 +81,7 @@ Rules:
 
 Put a short header above the table: title, author, platform, duration, and views and likes when known. After the table, list anything that could not be determined, such as a missing transcript or frames too dark to read.
 
-## 5. Draw the storyboard
+## 5. Build the storyboard
 
 Describe each row of the script as a panel in `<work dir>/storyboard.json`, then render it:
 
@@ -89,7 +89,7 @@ Describe each row of the script as a panel in `<work dir>/storyboard.json`, then
 python3 scripts/render_storyboard.py <work dir>/storyboard.json
 ```
 
-It writes `storyboard.svg` and `storyboard.html` next to the JSON and prints their paths. Give the user the path to `storyboard.html`, or show the SVG if you can display images.
+Give every panel a `frame`: the path of the frame image from `scenes.json` that shows the scene best. The script puts that frame into the panel as the reference picture. It writes `storyboard.svg` and `storyboard.html` next to the JSON and prints their paths. Give the user the path to `storyboard.html`, or show the SVG if you can display images.
 
 ```json
 {
@@ -98,6 +98,7 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON and prints the
   "panels": [
     {
       "time": "0:00–0:02",
+      "frame": "frames/s01_0000.10.jpg",
       "shot": "close-up",
       "setting": "kitchen",
       "backdrop": "room",
@@ -116,11 +117,12 @@ It writes `storyboard.svg` and `storyboard.html` next to the JSON and prints the
 }
 ```
 
-Only `panels` and each panel's `shot` are required, but a panel with no `subjects` and no `objects` is an empty picture. Use exactly these field names and values; anything else is ignored and reported in `warnings`:
+Only `panels` and each panel's `shot` are required, but a panel with no `frame`, no `subjects` and no `objects` is an empty picture. Use exactly these field names and values; anything else is ignored and reported in `warnings`:
 
 | Field | Values |
 | --- | --- |
 | `aspect` | the `aspect` from `scenes.json` |
+| `frame` | path to a frame image, absolute or relative to the JSON file. It becomes the picture; `backdrop`, `subjects` and `objects` are then not drawn, and `overlay` text is listed under the panel |
 | `shot` | `close-up`, `medium`, `wide`: how large people appear |
 | `backdrop` | the place, drawn as thin lines behind everything: `room` (wall and floor), `street` (buildings and road), `nature` (hills and sun), `car` (windscreen and dashboard, seen from a seat), `tabletop` (a surface seen from above) |
 | `subjects[]` | people. `x`: `left`, `center`, `right`, or a number 0–100 across the frame. `facing`: `camera`, `away`, `left`, `right`. `hair`: `short`, `long`. `pose`: `standing`, `sitting` (drawn in `wide` shots). `holds`: an icon name, or your own drawing as in `draw`, shown in the person's hand. Optional `label` (who it is) and `action` (what they do) |
@@ -128,6 +130,8 @@ Only `panels` and each panel's `shot` are required, but a panel with no `subject
 | `overlay[]` | on-screen text. `text`, `position`: `top`, `center`, `bottom` |
 | `camera` | `static`, `zoom-in`, `zoom-out`, `pan-left`, `pan-right`, `tilt-up`, `tilt-down`, `handheld`, `follow` |
 | `setting`, `time`, `spoken`, `note` | free text shown under the panel |
+
+A panel without a `frame` is drawn from `backdrop`, `subjects` and `objects` instead. Use that only when there is no frame image, or when the user asks for a schematic storyboard. Everything below about icons and drawing applies to such panels.
 
 Icons: `bag`, `bed`, `book`, `bottle`, `box`, `building`, `camera`, `car`, `chair`, `clock`, `clothes`, `cosmetics`, `cup`, `document`, `door`, `glass`, `keyboard`, `lamp`, `laptop`, `microphone`, `mirror`, `money`, `pet`, `phone`, `plant`, `plate`, `screen`, `sofa`, `sun`, `table`, `tablet`, `tree`, `wheel`, `window`.
 
@@ -144,7 +148,8 @@ Your own drawing, `draw`, is a list of SVG path strings on a 100 × 100 grid, wi
 How to fill it:
 
 - One panel per row of the script, in the same order, with the same time and spoken words.
-- Every panel must show the most important things visible in its frames: the people, what they hold or use, and the two to five objects that tell a viewer what the shot is and where it happens. Look at the frames again while you write each panel. Someone who sees only the picture should recognise the shot.
+- For a scene with several frames, choose the one where the main action or object is clearest.
+- A panel without a `frame` must show the most important things visible in its frames: the people, what they hold or use, and the two to five objects that tell a viewer what the shot is and where it happens. Look at the frames again while you write each panel. Someone who sees only the picture should recognise the shot.
 - Place people and objects where they are in the frame. Use numbers for `x` and `y` when several things share the frame, so they do not land on top of each other.
 - Use an icon when one shows the thing itself. When none does, draw the thing yourself with `draw`; do not settle for a loosely related icon or a labelled box. Add a `label` when the picture alone may not be recognised.
 - Set `backdrop` whenever the place is recognisable.

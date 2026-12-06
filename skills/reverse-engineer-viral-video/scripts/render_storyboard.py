@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Draw a storyboard of simple schematic pictures, one panel per scene.
+"""Draw a storyboard, one panel per scene.
 
-Reads a JSON description of the scenes and draws every panel from a small set
-of fixed shapes, so the result looks the same whoever wrote the description.
+Reads a JSON description of the scenes. A panel with a "frame" shows that
+video frame as the reference picture. A panel without one is drawn from a
+small set of fixed shapes, icons and backdrops.
 Writes <out>/storyboard.svg and <out>/storyboard.html and prints one JSON
 object:
 
@@ -18,6 +19,7 @@ The description:
         {
           "scene": 1,
           "time": "0:00-0:02",
+          "frame": "frames/s01_0000.10.jpg",
           "shot": "close-up",
           "setting": "kitchen",
           "backdrop": "room",
@@ -37,6 +39,9 @@ The description:
 Only "panels" and each panel's "shot" are required.
 
     aspect    width:height of the video frame (default 9:16)
+    frame     path to a frame image, absolute or relative to the JSON file.
+              It becomes the picture, and backdrop, subjects and objects
+              are then not drawn. It is shrunk when ffmpeg is on PATH.
     shot      close-up | medium | wide: how large people are drawn
     backdrop  room | street | nature | car | tabletop: the lines behind the scene
     subjects  people. x: left | center | right, or a number 0-100.
@@ -71,7 +76,10 @@ import argparse
 import html
 import json
 import os
+import base64
 import re
+import shutil
+import subprocess
 import sys
 
 INK = "#1f2933"
@@ -96,7 +104,10 @@ OBJECT_W = {"small": 0.24, "medium": 0.38, "large": 0.62}
 ICON_W = {"small": 0.27, "medium": 0.42, "large": 0.66}
 BACKDROPS = ("room", "street", "nature", "car", "tabletop")
 
-PANEL_KEYS = {"scene", "time", "shot", "setting", "backdrop", "subjects", "objects",
+FRAME_W = 540          # pixel width of an embedded frame, twice the panel width
+FRAME_TYPES = {".jpg": "jpeg", ".jpeg": "jpeg", ".png": "png", ".webp": "webp"}
+
+PANEL_KEYS = {"frame", "scene", "time", "shot", "setting", "backdrop", "subjects", "objects",
               "overlay", "camera", "spoken", "note"}
 SUBJECT_KEYS = {"x", "facing", "label", "action", "hair", "pose", "holds"}
 OBJECT_KEYS = {"icon", "draw", "label", "shape", "x", "y", "size", "layer"}
@@ -287,6 +298,26 @@ def halo_text(x, y, lines, size, **style):
     return [part.replace("<text ", '<text stroke="%s" stroke-width="3.5" stroke-linejoin="round" '
                                    'paint-order="stroke" ' % PAPER, 1)
             for part in text_block(x, y, lines, size, **style)]
+
+
+def load_frame(path, base_dir, number, warnings):
+    """Return a video frame as a data URI, shrunk with ffmpeg when it is installed."""
+    full = os.path.expanduser(str(path))
+    if not os.path.isabs(full):
+        full = os.path.join(base_dir, full)
+    kind = FRAME_TYPES.get(os.path.splitext(full)[1].lower())
+    if not os.path.isfile(full) or kind is None:
+        warnings.append("Panel %d: frame is not an existing .jpg, .png or .webp file: %s." % (number, full))
+        return None
+    ffmpeg = shutil.which("ffmpeg")
+    if ffmpeg:
+        proc = subprocess.run([ffmpeg, "-v", "error", "-i", full, "-vf", "scale='min(%d,iw)':-2" % FRAME_W,
+                               "-frames:v", "1", "-q:v", "5", "-f", "image2pipe", "-vcodec", "mjpeg", "-"],
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        if proc.returncode == 0 and proc.stdout:
+            return "data:image/jpeg;base64," + base64.b64encode(proc.stdout).decode("ascii")
+    with open(full, "rb") as fh:                        # no ffmpeg: embed the file as it is
+        return "data:image/%s;base64,%s" % (kind, base64.b64encode(fh.read()).decode("ascii"))
 
 
 def draw_backdrop(w, h, kind):
@@ -486,7 +517,7 @@ def draw_overlays(w, h, overlays, warnings):
     return parts
 
 
-def draw_panel(panel, number, w, h, clip_id, warnings):
+def draw_panel(panel, number, w, h, clip_id, warnings, base_dir="."):
     shot = panel.get("shot")
     if shot not in SHOTS:
         warnings.append("Panel %d: unknown shot %r; used 'medium'." % (number, shot))
@@ -501,7 +532,10 @@ def draw_panel(panel, number, w, h, clip_id, warnings):
                 continue
             check_keys(item, keys, "Panel %d %s" % (number, key), warnings)
             found.append(item)
-    if not objects and not subjects:
+    traced = load_frame(panel["frame"], base_dir, number, warnings) if panel.get("frame") else None
+    if traced:
+        objects, subjects = [], []
+    elif not objects and not subjects:
         warnings.append("Panel %d shows no people and no objects: the picture is empty. "
                         "Add the main things visible in the frame." % number)
     scene = ['<clipPath id="%s"><rect width="%.1f" height="%.1f" rx="4"/></clipPath>' % (clip_id, w, h),
@@ -511,7 +545,11 @@ def draw_panel(panel, number, w, h, clip_id, warnings):
     if backdrop is not None and backdrop not in BACKDROPS:
         warnings.append("Panel %d: unknown backdrop %r; drew none. Backdrops: %s."
                         % (number, backdrop, ", ".join(BACKDROPS)))
-    scene += draw_backdrop(w, h, backdrop)
+    if traced:
+        scene.append('<image href="%s" x="0" y="0" width="%.1f" height="%.1f" preserveAspectRatio="xMidYMid slice"/>'
+                     % (traced, w, h))
+    else:
+        scene += draw_backdrop(w, h, backdrop)
     for item in objects:
         if item.get("layer", "behind") != "front":
             scene += draw_object(w, h, item, warnings)
@@ -520,7 +558,9 @@ def draw_panel(panel, number, w, h, clip_id, warnings):
     for item in objects:
         if item.get("layer") == "front":
             scene += draw_object(w, h, item, warnings)
-    scene += draw_overlays(w, h, panel.get("overlay") or [], warnings)
+    overlays = panel.get("overlay") or []
+    if not traced:                                      # a real frame already shows its text
+        scene += draw_overlays(w, h, overlays, warnings)
     scene.append("</g>")
     scene.append('<rect x="0" y="0" width="%.1f" height="%.1f" rx="4" fill="none" stroke="%s" stroke-width="2.5"/>' % (w, h, INK))
 
@@ -551,6 +591,11 @@ def draw_panel(panel, number, w, h, clip_id, warnings):
                           anchor="start", fill=SOFT, style="italic"))
     y += 37
 
+    shown = [str(o["text"]) for o in overlays if isinstance(o, dict) and o.get("text")] if traced else []
+    if shown:
+        lines = wrap("TEXT: " + " / ".join(shown), w, 11, 3)
+        scene += text_block(0, y, lines, 11, anchor="start", weight="700")
+        y += len(lines) * 14 + 4
     if panel.get("spoken"):
         lines = wrap("\u201c%s\u201d" % panel["spoken"], w, 12, 4)
         scene += text_block(0, y, lines, 12, anchor="start")
@@ -625,7 +670,8 @@ def main():
     total_w = MARGIN * 2 + columns * w + (columns - 1) * GAP
 
     warnings = []
-    drawn = [draw_panel(panel, i + 1, w, h, "clip%d" % (i + 1), warnings) for i, panel in enumerate(panels)]
+    drawn = [draw_panel(panel, i + 1, w, h, "clip%d" % (i + 1), warnings, os.path.dirname(spec_path))
+             for i, panel in enumerate(panels)]
     row_heights = [h + max(caption for _, caption in drawn[r * columns:(r + 1) * columns])
                    for r in range(rows)]
     total_h = MARGIN + header + sum(row_heights) + (rows - 1) * GAP + MARGIN - 8
